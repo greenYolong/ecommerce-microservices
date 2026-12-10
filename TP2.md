@@ -398,3 +398,44 @@ curl http://.../api/v1/paiements  # échec (après quelques tentatives de répar
 Les autres composants (`discovery-service`, `config-service`, `catalogue-service`, `commande-service`, la Gateway elle-même) continuent de fonctionner sans accroc : seule la route qui dépend directement du service arrêté est affectée. `paiement-service` remis à 1 réplica ensuite, fonctionnel immédiatement après son redémarrage.
 
 **Question de l'énoncé : limites de haute disponibilité d'un cluster Minikube à un seul nœud** — tout (control plane *et* charges applicatives) tourne sur l'unique nœud `minikube` : si ce nœud tombe (panne machine, VM arrêtée...), c'est l'intégralité du cluster qui s'arrête, `kube-scheduler` inclus — aucune bascule possible, contrairement à un cluster multi-nœuds où le control plane peut être répliqué et les Pods replanifiés ailleurs automatiquement. Un seul nœud veut aussi dire : pas de répartition géographique ni de tolérance à la perte d'une machine, une ressource (CPU/mémoire) partagée entre absolument tout (y compris `etcd` et l'API server), et une remontée en charge limitée par la capacité d'une seule machine, quel que soit le nombre de réplicas déclaré pour un Deployment. C'est largement suffisant pour apprendre et valider une architecture, mais ça ne démontre jamais la haute disponibilité réelle que promet Kubernetes en production (qui suppose plusieurs nœuds).
+
+## Phase 12 - Nettoyage et arrêt de l'environnement
+
+**Ressources supprimées, PVC conservés** (séance suivante prévue) :
+```bash
+for f in $(find k8s -type f -name '*.yaml' ! -name 'pvc.yaml'); do
+  kubectl delete -f "$f" --ignore-not-found
+done
+kubectl get all
+# NAME                 TYPE        CLUSTER-IP   PORT(S)
+# service/kubernetes   ClusterIP   10.96.0.1    443/TCP    (ressource système, pas la nôtre)
+kubectl get pvc
+# catalogue-db-pvc   Bound   1Gi
+# commande-db-pvc    Bound   1Gi
+# paiement-db-pvc    Bound   1Gi
+```
+
+**Arrêt du cluster** :
+```bash
+minikube stop
+# Arrêt du nœud "minikube"... 1 nœud arrêté.
+```
+
+**Question de l'énoncé : différence entre supprimer un Deployment, supprimer un PVC et arrêter le cluster** :
+- **Supprimer un Deployment** retire ses Pods (et le ReplicaSet associé), donc la partie *calcul* du service — mais si ce service écrivait sur un `PersistentVolumeClaim`, celui-ci n'est pas touché : les données restent disponibles, prêtes à être remontées par un nouveau Deployment qui référencerait le même PVC. C'est ce qui vient d'être fait ici pour les 6 microservices et les 3 bases.
+- **Supprimer un PVC** est une opération bien plus radicale : avec la politique de récupération de la `StorageClass` par défaut de Minikube (`RECLAIMPOLICY: Delete`, voir phase 8), supprimer le PVC entraîne la suppression du `PersistentVolume` sous-jacent **et** des données qu'il contenait — irréversible. Volontairement **pas** fait ici, pour permettre de reprendre le TD plus tard sans avoir à réinjecter les données.
+- **Arrêter le cluster (`minikube stop`)** ne supprime rien du tout : ni les Deployments restants, ni les Services, ni les PVC — tout est simplement mis en pause (le nœud lui-même, control plane compris). `minikube start` reprend exactement là où le cluster s'était arrêté, avec le même état et les mêmes volumes. C'est l'équivalent, à l'échelle du cluster entier, du `docker compose stop` du TD1 (partie 18) — à ne pas confondre avec `minikube delete`, qui supprimerait le cluster et ses volumes Docker sous-jacents pour de bon.
+
+## Synthèse et livrables
+
+- **Dossier `k8s/`** : manifests `Deployment`/`Service` des 6 microservices, `Deployment`/`Service`/`PersistentVolumeClaim`/`ConfigMap`/`Secret` des 3 bases PostgreSQL, et l'`Ingress` de la Gateway — [k8s/](k8s/).
+- **Schéma de l'architecture Kubernetes** et **comparaison argumentée** Docker Compose (TD1) / Kubernetes (TD2) : phase 1.
+- **Captures d'écran** : Dashboard à l'état initial (phase 4), Pods `Ready`, Services et PVC `Bound` (phases 9-10) — [screens/](screens/).
+- **Compte rendu des commandes, difficultés et solutions** : documenté phase par phase, au fil de l'eau, avec à chaque fois la commande exacte, le symptôme observé et le correctif appliqué plutôt qu'un résumé a posteriori.
+
+**Les trois bugs rencontrés**, tous spécifiques au passage de Docker Compose à Kubernetes (aucun n'existait au TD1) :
+1. `SPRING_PROFILES_ACTIVE=kubernetes` écrasant le profil `native` requis par `config-service` (phase 6).
+2. Eureka enregistrant les instances par **nom d'hôte de Pod**, non résolu par le DNS du cluster, plutôt que par IP ou nom de Service — corrigé avec `eureka.instance.prefer-ip-address=true` (phase 9).
+3. Résolution locale du nom d'hôte de l'Ingress (`gateway.local`) contournée avec l'en-tête `Host` plutôt qu'une modification de `/etc/hosts` (phase 10).
+
+**Démonstration demandée** (démarrage, arrêt, redéploiement indépendant d'au moins un microservice) : couverte en pratique sur l'ensemble du TD — démarrage complet phase 9, arrêt temporaire d'un service et recréation d'un Pod phase 11, montée en charge indépendante de `catalogue-service` (2 réplicas) sans toucher aux 8 autres composants, nettoyage sélectif conservant les données phase 12.
