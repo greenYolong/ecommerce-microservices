@@ -356,3 +356,45 @@ curl -H "Host: gateway.local" http://192.168.49.2/api/v1/paiements   # 200
 **Questions de l'énoncé :**
 - **Intérêt d'un Ingress face à plusieurs NodePort** : un `NodePort` ouvre un port dédié par Service sur **chaque** nœud du cluster (ports au-delà de 30000, peu lisibles, à retenir un par un) — praticable pour un seul service de test, ingérable dès qu'il y en a plusieurs. Un **Ingress** centralise le routage HTTP(S) **entrant** derrière une seule adresse et un seul port (80/443), en répartissant selon le nom d'hôte ou le chemin — un seul point d'entrée à exposer/sécuriser (TLS, certificats) au lieu d'un port par service, et le routage reste déclaratif (changer une règle ne touche à aucun Service).
 - **Ingress vs API Gateway** : l'Ingress agit à la **frontière du cluster** : routage HTTP générique basé sur l'hôte/le chemin vers un Service Kubernetes, sans rien connaître du métier ni des instances applicatives individuelles. **Spring Cloud Gateway** (ici, le Pod `gateway-service` lui-même) est une passerelle **applicative**, qui route en connaissant les instances via Eureka (`lb://`), gère l'équilibrage de charge entre réplicas, et pourrait filtrer/transformer les requêtes au niveau métier. Dans cette architecture les deux coexistent et se complètent : l'Ingress fait rentrer le trafic externe dans le cluster jusqu'au Service `gateway-service` ; une fois à l'intérieur, c'est Spring Cloud Gateway qui route vers le bon microservice métier.
+
+## Phase 11 - Observabilité, résilience et montée en charge
+
+- **Logs** de la Gateway et des 3 services métier, consultés (`kubectl logs deploy/<service>`) — déjà utilisés tout au long de ce rapport pour diagnostiquer les deux bugs des phases 6 et 9.
+
+- **`kubectl describe` sur un Pod qui ne démarre pas** : Pod de test créé volontairement avec un tag d'image inexistant.
+```bash
+kubectl run pod-casse --image=catalogue-service:9.9 --image-pull-policy=Never
+kubectl describe pod pod-casse
+```
+```
+Events:
+  Type     Reason             Message
+  Warning  ErrImageNeverPull  Container image "catalogue-service:9.9" is not present with pull policy of Never
+  Warning  Failed             Error: ErrImageNeverPull
+```
+La section `Events` identifie immédiatement la cause (image absente), sans avoir à consulter de logs applicatifs — le Pod n'a jamais eu de conteneur en exécution. Supprimé juste après (`kubectl delete pod pod-casse`).
+
+- **Suppression d'un Pod applicatif et recréation** :
+```bash
+kubectl delete pod catalogue-service-86887d97f5-5xq6j
+# ... nouveau pod catalogue-service-86887d97f5-kl8px créé automatiquement, 1/1 Running en ~25s
+```
+Le Deployment a immédiatement recréé un Pod (nouveau nom, nouvelle IP) pour revenir au nombre de réplicas désiré — exactement son rôle (phase 6).
+
+- **Montée en charge** : `catalogue-service` passé à 2 réplicas.
+```bash
+kubectl scale deployment/catalogue-service --replicas=2
+kubectl get pods -o wide -l app=catalogue-service
+# catalogue-service-86887d97f5-kl8px   1/1   Running   10.244.0.25
+# catalogue-service-86887d97f5-xdp7s   1/1   Running   10.244.0.26
+```
+Les deux Pods s'enregistrent séparément dans Eureka (2 instances `UP`) : la Gateway peut désormais répartir les requêtes entre les deux, sans configuration supplémentaire côté routage — le Service `catalogue-service` (ClusterIP) et Eureka savent déjà gérer plusieurs instances d'un même nom logique.
+
+- **Conséquence de l'arrêt temporaire d'un service métier sur les autres** : `paiement-service` ramené à 0 réplica (`kubectl scale deployment/paiement-service --replicas=0`).
+```bash
+curl http://.../api/v1/produits   # 200 OK, aucun impact (catalogue ne dépend pas de paiement)
+curl http://.../api/v1/paiements  # échec (après quelques tentatives de répartition de charge internes), 500
+```
+Les autres composants (`discovery-service`, `config-service`, `catalogue-service`, `commande-service`, la Gateway elle-même) continuent de fonctionner sans accroc : seule la route qui dépend directement du service arrêté est affectée. `paiement-service` remis à 1 réplica ensuite, fonctionnel immédiatement après son redémarrage.
+
+**Question de l'énoncé : limites de haute disponibilité d'un cluster Minikube à un seul nœud** — tout (control plane *et* charges applicatives) tourne sur l'unique nœud `minikube` : si ce nœud tombe (panne machine, VM arrêtée...), c'est l'intégralité du cluster qui s'arrête, `kube-scheduler` inclus — aucune bascule possible, contrairement à un cluster multi-nœuds où le control plane peut être répliqué et les Pods replanifiés ailleurs automatiquement. Un seul nœud veut aussi dire : pas de répartition géographique ni de tolérance à la perte d'une machine, une ressource (CPU/mémoire) partagée entre absolument tout (y compris `etcd` et l'API server), et une remontée en charge limitée par la capacité d'une seule machine, quel que soit le nombre de réplicas déclaré pour un Deployment. C'est largement suffisant pour apprendre et valider une architecture, mais ça ne démontre jamais la haute disponibilité réelle que promet Kubernetes en production (qui suppose plusieurs nœuds).
