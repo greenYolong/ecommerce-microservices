@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: paiement-service
+  labels:
+    app: paiement-service
+spec:
+  type: ClusterIP
+  selector:
+    app: paiement-service
+  ports:
+    - port: 8083
+      targetPort: 8083

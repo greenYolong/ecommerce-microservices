@@ -159,3 +159,42 @@ docker.io/library/discovery-service   1.0   175MB
 
 - **Tags utilisés dans les futurs manifests** : `catalogue-service:1.0`, `commande-service:1.0`, `paiement-service:1.0`, `gateway-service:1.0`, `discovery-service:1.0`, `config-service:1.0` — les mêmes que construits au TD1, sans registre distant.
 - **Pourquoi Kubernetes ne peut pas toujours utiliser directement une image du Docker Engine de l'hôte** (question de l'énoncé) : Minikube avec le driver Docker fait tourner le nœud Kubernetes **dans un conteneur** (`minikube`, basé sur `kicbase`), qui a son propre démon de conteneurs interne et son propre espace de stockage d'images — complètement séparé du Docker Engine de la machine hôte. Une image construite avec `docker build` sur l'hôte n'existe donc, par défaut, que dans le stockage de l'hôte ; le nœud Kubernetes ne la « voit » pas. Il faut soit l'y copier explicitement (`minikube image load`, ce qu'on vient de faire), soit la publier sur un registre (Docker Hub, registre privé...) que le cluster pourra ensuite tirer avec un `pull` classique — c'est la bonne approche dès qu'il y a plusieurs nœuds, puisque charger une image sur un seul nœud ne la rend pas disponible sur les autres.
+
+## Phase 6 - Création des manifests Kubernetes des six microservices
+
+Un dossier par service dans `k8s/` (`k8s/<service>/deployment.yaml` + `service.yaml`), adapté à chaque application (nom, image, port, variables) plutôt qu'un manifest unique recopié :
+
+| Application | Image | Port | Fichiers |
+|---|---|---:|---|
+| `discovery-service` | `discovery-service:1.0` | 8761 | [k8s/discovery-service/](k8s/discovery-service/) |
+| `config-service` | `config-service:1.0` | 8888 | [k8s/config-service/](k8s/config-service/) |
+| `catalogue-service` | `catalogue-service:1.0` | 8081 | [k8s/catalogue-service/](k8s/catalogue-service/) |
+| `commande-service` | `commande-service:1.0` | 8082 | [k8s/commande-service/](k8s/commande-service/) |
+| `paiement-service` | `paiement-service:1.0` | 8083 | [k8s/paiement-service/](k8s/paiement-service/) |
+| `gateway-service` | `gateway-service:1.0` | 9000 | [k8s/gateway-service/](k8s/gateway-service/) |
+
+Chaque `Deployment` définit `metadata.name`, un label `app: <service>`, `spec.selector.matchLabels` identique au label du template (sinon le Deployment ne reconnaît pas ses propres Pods — voir plus bas), `replicas: 1` pour l'instant, l'image et son `containerPort`. `imagePullPolicy: Never` partout : les images ne sont chargées que localement dans Minikube (phase 5), il ne faut pas que Kubernetes tente de les tirer d'un registre distant. Chaque Service est de type `ClusterIP` (communication interne uniquement) ; seul `gateway-service` sera exposé à l'extérieur, mais pas encore à ce stade (phase 10).
+
+**Variables d'environnement** : `EUREKA_URL` et `CONFIG_URL` utilisent les noms DNS Kubernetes des Services (`http://discovery-service:8761/eureka/`, `http://config-service:8888`) plutôt que `localhost` — un Service Kubernetes crée justement une entrée DNS interne portant son nom, résolue automatiquement dans tout le namespace.
+
+**Probes** : `readinessProbe`/`livenessProbe` sur `/actuator/health/readiness` et `/actuator/health/liveness` — ces deux endpoints Actuator spécifiques aux probes Kubernetes s'activent automatiquement dès que Spring Boot détecte qu'il tourne dans un Pod (variable d'environnement `KUBERNETES_SERVICE_HOST`, injectée par Kubernetes lui-même), sans configuration supplémentaire côté application.
+
+**Bug rencontré et corrigé** : `SPRING_PROFILES_ACTIVE=kubernetes` a été ajouté par réflexe sur les 6 services (demandé par l'énoncé), mais a fait planter `config-service` en boucle (`CrashLoopBackOff`) — "*You need to configure a uri for the git repository*". Cause : `config-service` a besoin du profil `native` pour lire sa configuration locale (TD1, partie 9) ; une variable d'environnement `SPRING_PROFILES_ACTIVE` **remplace** le profil actif plutôt que de s'y ajouter, et sans profil `native`, Spring Cloud Config Server retombe sur son comportement par défaut (dépôt Git), jamais configuré ici. Correction : retirer `SPRING_PROFILES_ACTIVE` du Deployment de `config-service` (le profil reste fixé dans son `application.properties`, comme avant) ; les 5 autres services n'ont pas ce conflit, `kubernetes` y reste comme simple variable informative sans effet fonctionnel.
+
+**Testé** : `discovery-service`, `config-service` et `gateway-service` déployés et `1/1 Running` ; les manifests de `catalogue-service`, `commande-service` et `paiement-service` sont validés par `kubectl apply --dry-run=client` (syntaxe correcte), mais leur déploiement réel est repoussé à la phase 9 : il leur manque encore la configuration de base de données, ajoutée en phase 8.
+```
+kubectl get pods,svc
+NAME                                     READY   STATUS    RESTARTS   AGE
+pod/config-service-77b8d4bd65-x84kl      1/1     Running   0          81s
+pod/discovery-service-7c5dddf4b9-w4gcw   1/1     Running   0          2m53s
+pod/gateway-service-76c6976967-lw96d     1/1     Running   0          24s
+
+NAME                        TYPE        CLUSTER-IP       PORT(S)
+service/config-service      ClusterIP   10.103.56.46     8888/TCP
+service/discovery-service   ClusterIP   10.106.247.149   8761/TCP
+service/gateway-service     ClusterIP   10.110.50.129    9000/TCP
+```
+
+**Questions de l'énoncé :**
+- **Deployment vs Pod vs Service vs Ingress** : un **Pod** est la plus petite unité déployable (un ou plusieurs conteneurs partageant réseau et stockage) — en pratique jetable, recréé avec une nouvelle identité (IP incluse) à chaque remplacement. Un **Deployment** ne contient aucun conteneur lui-même : c'est un contrôleur qui décrit l'état désiré (quelle image, combien de répliques) et fait en sorte que le nombre de Pods réel corresponde toujours à ce nombre, en les recréant automatiquement en cas de panne. Un **Service** donne une adresse réseau stable (ClusterIP) et un nom DNS à un ensemble de Pods équivalents, puisque les Pods eux-mêmes changent d'IP à chaque recréation — c'est lui qui permet à `commande-service` de joindre `catalogue-service` sans jamais connaître l'IP réelle d'un Pod. Un **Ingress** est encore au-dessus : une règle de routage HTTP(S) qui expose un ou plusieurs Services à l'extérieur du cluster selon le nom d'hôte ou le chemin de la requête (fait en phase 10).
+- **Pourquoi les labels doivent correspondre aux selectors** : un Service et un Deployment ne « connaissent » pas directement leurs Pods par leur nom : ils les retrouvent dynamiquement via un `selector` qui filtre sur les `labels` posés sur les Pods. Si un label est modifié ou mal recopié par rapport au selector, le Service ne trouve plus aucun endpoint (trafic perdu, silencieusement) et le Deployment ne reconnaît plus ses propres Pods comme siens — il irait jusqu'à en recréer de nouveaux indéfiniment, croyant qu'aucun n'existe encore.
