@@ -198,3 +198,57 @@ service/gateway-service     ClusterIP   10.110.50.129    9000/TCP
 **Questions de l'énoncé :**
 - **Deployment vs Pod vs Service vs Ingress** : un **Pod** est la plus petite unité déployable (un ou plusieurs conteneurs partageant réseau et stockage) — en pratique jetable, recréé avec une nouvelle identité (IP incluse) à chaque remplacement. Un **Deployment** ne contient aucun conteneur lui-même : c'est un contrôleur qui décrit l'état désiré (quelle image, combien de répliques) et fait en sorte que le nombre de Pods réel corresponde toujours à ce nombre, en les recréant automatiquement en cas de panne. Un **Service** donne une adresse réseau stable (ClusterIP) et un nom DNS à un ensemble de Pods équivalents, puisque les Pods eux-mêmes changent d'IP à chaque recréation — c'est lui qui permet à `commande-service` de joindre `catalogue-service` sans jamais connaître l'IP réelle d'un Pod. Un **Ingress** est encore au-dessus : une règle de routage HTTP(S) qui expose un ou plusieurs Services à l'extérieur du cluster selon le nom d'hôte ou le chemin de la requête (fait en phase 10).
 - **Pourquoi les labels doivent correspondre aux selectors** : un Service et un Deployment ne « connaissent » pas directement leurs Pods par leur nom : ils les retrouvent dynamiquement via un `selector` qui filtre sur les `labels` posés sur les Pods. Si un label est modifié ou mal recopié par rapport au selector, le Service ne trouve plus aucun endpoint (trafic perdu, silencieusement) et le Deployment ne reconnaît plus ses propres Pods comme siens — il irait jusqu'à en recréer de nouveaux indéfiniment, croyant qu'aucun n'existe encore.
+
+## Phase 7 - Configuration et communication interservices
+
+- **DNS Kubernetes** : déjà fait en phase 6 (`EUREKA_URL`/`CONFIG_URL` pointent sur les noms des Services, pas `localhost`).
+- **Enregistrement auprès d'Eureka vérifié** (depuis l'intérieur du cluster, `gateway-service` étant le seul service métier déjà déployé à ce stade) :
+```bash
+kubectl exec deploy/discovery-service -- curl -s http://localhost:8761/eureka/apps
+# {"applications":{...,"application":[{"name":"GATEWAY-SERVICE","instance":[{"status":"UP",...
+```
+- **Config Server joignable par DNS, routes Gateway conservées** :
+```bash
+kubectl exec deploy/gateway-service -- curl -s http://config-service:8888/gateway-service/default
+# ...routes[0].uri":"lb://catalogue-service", predicates "Path=/api/v1/produits,/api/v1/produits/**"...
+```
+Les routes `/api/v1/produits`, `/api/v1/commandes`, `/api/v1/paiements` du TD1 sont servies à l'identique — rien n'a été changé côté `config-service`.
+- **Appels OpenFeign** : pas encore vérifiables ici, `catalogue-service`/`commande-service`/`paiement-service` ne sont pas encore déployés (il leur manque la base de données, phase 8). Vérification complète reportée à la phase 9.
+- **Rôles respectifs** (question de l'énoncé) : le **Service Kubernetes** assure la résolution réseau de bas niveau — un nom DNS stable vers un ou plusieurs Pods, indépendamment de leurs redémarrages. **Eureka** se situe au-dessus, au niveau applicatif : chaque instance s'y enregistre elle-même et y indique son état de santé, ce qui permet à un client (Feign, Gateway) de ne retenir que les instances réellement opérationnelles, et pas seulement « le Pod existe ». **Spring Cloud Gateway** utilise cette information pour router et répartir la charge entre toutes les instances d'un service, par son nom logique, sans jamais connaître d'IP ni de port fixe — exactement le rôle qu'il jouait déjà via Docker Compose au TD1, Kubernetes ne change rien à cette couche applicative.
+
+## Phase 8 - PostgreSQL, configuration et persistance
+
+Une instance PostgreSQL distincte par service métier (`catalogue-db`, `commande-db`, `paiement-db`), conforme à la séparation des données du TD1 (parties 10 et 16) — même principe que la version Docker Compose, transposé en manifests Kubernetes. Pour chaque base, un dossier `k8s/<service>-db/` avec 4 fichiers :
+
+- **`secret.yaml`** : `POSTGRES_USER`/`POSTGRES_PASSWORD` (mots de passe de développement déjà utilisés en clair au TD1 — un cluster Minikube local n'est jamais en contact avec de vrais identifiants de production).
+- **`configmap.yaml`** : `POSTGRES_DB` et `DB_URL` (l'URL JDBC ne contient aucun identifiant, elle n'a rien de sensible).
+- **`pvc.yaml`** : un `PersistentVolumeClaim` de 1 Gi (`ReadWriteOnce`), sur la `StorageClass` par défaut de Minikube (`standard`, provisioner `k8s.io/minikube-hostpath`).
+- **`deployment.yaml`** : image `postgres:17`, `strategy: Recreate` (un seul Pod à la fois sur un volume `ReadWriteOnce`), variables d'environnement tirées du Secret et du ConfigMap (`valueFrom.secretKeyRef`/`configMapKeyRef`), probes `pg_isready`.
+- **`service.yaml`** : `ClusterIP`, port `5432`.
+
+Les trois `Deployment` des services métier (`k8s/catalogue-service/`, etc.) sont complétés avec `DB_URL` (depuis le ConfigMap) et `DB_USER`/`DB_PASSWORD` (depuis le Secret) — l'URL JDBC utilise le nom DNS du Service PostgreSQL (`catalogue-db`, etc.), jamais `localhost`.
+
+```bash
+kubectl apply -f k8s/catalogue-db/ -f k8s/commande-db/ -f k8s/paiement-db/
+kubectl get pods,pvc
+# catalogue-db   1/1   Running
+# commande-db    1/1   Running
+# paiement-db    1/1   Running
+# catalogue-db-pvc   Bound   1Gi
+# commande-db-pvc    Bound   1Gi
+# paiement-db-pvc    Bound   1Gi
+```
+
+**Test de persistance (demandé explicitement)** : une table et une ligne de test créées dans `catalogue-db`, puis `kubectl delete pod <pod-catalogue-db>` — le Deployment recrée immédiatement un nouveau Pod (nouveau nom), qui remonte le même volume : la donnée est toujours là.
+```bash
+kubectl exec deploy/catalogue-db -- psql -U catalogue_user -d catalogue_db \
+  -c "CREATE TABLE test_persistance(id serial primary key, msg text); INSERT INTO test_persistance(msg) VALUES ('donnee avant suppression du pod');"
+kubectl delete pod catalogue-db-66c596d7f9-srn6c
+# ... nouveau pod catalogue-db-66c596d7f9-7l2xk, 1/1 Running
+kubectl exec deploy/catalogue-db -- psql -U catalogue_user -d catalogue_db -c "SELECT * FROM test_persistance;"
+# 1 | donnee avant suppression du pod
+```
+
+**Questions de l'énoncé :**
+- **À quoi servent PVC, Secret et ConfigMap** : un **PVC** (Persistent Volume Claim) demande un espace de stockage qui survit au cycle de vie d'un Pod — sans lui, les données écrites dans le système de fichiers d'un conteneur PostgreSQL disparaîtraient à chaque recréation du Pod (exactement comme un `docker run` sans volume, voir TD1 partie 16). Un **Secret** stocke une donnée sensible (mot de passe, token) encodée en base64 et accessible uniquement aux Pods autorisés à la référencer, plutôt qu'écrite en clair dans un `Deployment` versionné avec le reste du code. Un **ConfigMap** joue le même rôle mais pour des paramètres non sensibles (une URL, un nom de base, un port) : ça découple la configuration du code de l'image, sans avoir besoin de rebuilder l'image pour en changer.
+- **Pourquoi pas `localhost` dans l'URL JDBC d'un Pod applicatif** : dans un Pod, `localhost` ne désigne que ce Pod lui-même (son propre network namespace, voir TD1 partie 14) — jamais un autre Pod, même sur le même nœud. `catalogue-service` et `catalogue-db` sont deux Pods distincts ; pour que le premier joigne le second, il faut passer par le Service Kubernetes de `catalogue-db`, qui porte un nom DNS stable et redirige vers le ou les Pods réellement derrière, où qu'ils soient physiquement sur le cluster.

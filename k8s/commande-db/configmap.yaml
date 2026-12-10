@@ -1,0 +1,8 @@
+# Paramètres non sensibles de la base commande_db et de la connexion JDBC du service applicatif.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: commande-db-config
+data:
+  POSTGRES_DB: commande_db
+  DB_URL: jdbc:postgresql://commande-db:5432/commande_db

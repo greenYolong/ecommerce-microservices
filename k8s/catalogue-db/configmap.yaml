@@ -1,0 +1,8 @@
+# Paramètres non sensibles de la base catalogue_db et de la connexion JDBC du service applicatif.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catalogue-db-config
+data:
+  POSTGRES_DB: catalogue_db
+  DB_URL: jdbc:postgresql://catalogue-db:5432/catalogue_db

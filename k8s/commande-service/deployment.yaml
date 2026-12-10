@@ -27,7 +27,21 @@ spec:
               value: http://discovery-service:8761/eureka/
             - name: CONFIG_URL
               value: http://config-service:8888
-            # DB_URL / DB_USER / DB_PASSWORD : ajoutés en phase 8 (ConfigMap + Secret)
+            - name: DB_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: commande-db-config
+                  key: DB_URL
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: commande-db-secret
+                  key: POSTGRES_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: commande-db-secret
+                  key: POSTGRES_PASSWORD
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness

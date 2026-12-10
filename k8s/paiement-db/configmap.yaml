@@ -1,0 +1,8 @@
+# Paramètres non sensibles de la base paiement_db et de la connexion JDBC du service applicatif.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: paiement-db-config
+data:
+  POSTGRES_DB: paiement_db
+  DB_URL: jdbc:postgresql://paiement-db:5432/paiement_db
