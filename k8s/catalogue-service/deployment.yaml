@@ -27,6 +27,11 @@ spec:
               value: http://discovery-service:8761/eureka/
             - name: CONFIG_URL
               value: http://config-service:8888
+            # Un Pod n'a pas de nom DNS résolu par défaut : sans cette ligne, Eureka enregistre
+            # l'instance avec son hostname de Pod, et le lb:// de la Gateway/Feign échoue
+            # (UnknownHostException). On force l'enregistrement par IP, toujours routable.
+            - name: SPRING_APPLICATION_JSON
+              value: '{"eureka":{"instance":{"prefer-ip-address":true}}}'
             - name: DB_URL
               valueFrom:
                 configMapKeyRef:

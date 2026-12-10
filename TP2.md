@@ -252,3 +252,51 @@ kubectl exec deploy/catalogue-db -- psql -U catalogue_user -d catalogue_db -c "S
 **Questions de l'énoncé :**
 - **À quoi servent PVC, Secret et ConfigMap** : un **PVC** (Persistent Volume Claim) demande un espace de stockage qui survit au cycle de vie d'un Pod — sans lui, les données écrites dans le système de fichiers d'un conteneur PostgreSQL disparaîtraient à chaque recréation du Pod (exactement comme un `docker run` sans volume, voir TD1 partie 16). Un **Secret** stocke une donnée sensible (mot de passe, token) encodée en base64 et accessible uniquement aux Pods autorisés à la référencer, plutôt qu'écrite en clair dans un `Deployment` versionné avec le reste du code. Un **ConfigMap** joue le même rôle mais pour des paramètres non sensibles (une URL, un nom de base, un port) : ça découple la configuration du code de l'image, sans avoir besoin de rebuilder l'image pour en changer.
 - **Pourquoi pas `localhost` dans l'URL JDBC d'un Pod applicatif** : dans un Pod, `localhost` ne désigne que ce Pod lui-même (son propre network namespace, voir TD1 partie 14) — jamais un autre Pod, même sur le même nœud. `catalogue-service` et `catalogue-db` sont deux Pods distincts ; pour que le premier joigne le second, il faut passer par le Service Kubernetes de `catalogue-db`, qui porte un nom DNS stable et redirige vers le ou les Pods réellement derrière, où qu'ils soient physiquement sur le cluster.
+
+## Phase 9 - Déploiement et validation de l'architecture
+
+```bash
+kubectl apply -f k8s/catalogue-db/ -f k8s/commande-db/ -f k8s/paiement-db/   # phase 8
+kubectl apply -f k8s/discovery-service/ -f k8s/config-service/               # phase 6
+kubectl apply -f k8s/catalogue-service/ -f k8s/commande-service/ -f k8s/paiement-service/
+kubectl apply -f k8s/gateway-service/
+```
+
+**L'ordre d'application des YAML ne garantit pas leur état `Ready`** (exactement ce que prévient l'énoncé) — ça s'est confirmé avec un vrai bug rencontré en déployant les 3 services métier :
+
+**Bug rencontré et corrigé** : une fois les 3 services métier démarrés, les 3 routes de la Gateway renvoyaient systématiquement `500`, avec dans les logs `503 Unable to find instance for catalogue-service`. En creusant (`kubectl exec ... getent hosts`), la vraie cause n'était pas un simple délai de cache : `java.net.UnknownHostException: catalogue-service-xxxxx-yyyyy: Temporary failure in name resolution`. Eureka enregistre chaque instance avec le **nom d'hôte du Pod** (ex. `catalogue-service-7f4c59dffd-gnp4t`), qui n'est pas résolu par le DNS du cluster — contrairement à Docker Compose (TD1), où le nom du conteneur est justement le nom DNS utilisable. Spring Cloud LoadBalancer essaie donc de joindre ce hostname inconnu de la Gateway, échec garanti.
+- **Correctif** : `eureka.instance.prefer-ip-address=true`, passé via `SPRING_APPLICATION_JSON` dans les 4 Deployments clients Eureka (`catalogue-service`, `commande-service`, `paiement-service`, `gateway-service`) — chaque instance s'enregistre alors avec son IP de Pod, toujours routable à l'intérieur du cluster, sans dépendre d'une résolution DNS par nom.
+```yaml
+env:
+  - name: SPRING_APPLICATION_JSON
+    value: '{"eureka":{"instance":{"prefer-ip-address":true}}}'
+```
+Vérifié avant/après sur l'entrée Eureka de `catalogue-service` :
+```
+# avant : hostName: catalogue-service-7f4c59dffd-gnp4t   (introuvable en DNS)
+# après : hostName: 10.244.0.17                           (IP de Pod, routable)
+```
+
+**État final, tout `Ready`** :
+```bash
+kubectl get deployments
+# 9/9 Deployments à 1/1
+kubectl get pods
+# 9/9 Pods Running
+kubectl get svc
+# 9 Services ClusterIP + le Service kubernetes interne
+kubectl get pvc
+# 3 PVC Bound
+```
+Aucun événement d'échec resté actif (`kubectl get events --sort-by=.metadata.creationTimestamp` ne montre que les `CrashLoopBackOff` déjà résolus des deux bugs ci-dessus et en phase 6).
+
+**Test des 3 routes API via la Gateway** (`kubectl port-forward svc/gateway-service 19000:9000`, en attendant l'Ingress de la phase 10) :
+```bash
+curl -X POST http://localhost:19000/api/v1/produits -d '{"nom":"Clavier K8s",...}'
+# {"id":1,"nom":"Clavier K8s","prix":39.9,...}
+curl -X POST http://localhost:19000/api/v1/commandes -d '{"lignes":[{"produitId":1,"quantite":2}]}'
+# {"id":1,"montantTotal":79.8,...}    -> Feign commande -> catalogue, OK (39.90 x 2)
+curl -X POST http://localhost:19000/api/v1/paiements -d '{"commandeId":1,"modePaiement":"CARTE_BANCAIRE"}'
+# {"id":1,"commandeId":1,"montant":79.8,"statut":"ACCEPTE",...}   -> Feign paiement -> commande, OK
+```
+Les appels OpenFeign du TD1 fonctionnent donc à l'identique sur Kubernetes, une fois ce problème de résolution réglé.

@@ -27,6 +27,8 @@ spec:
               value: http://discovery-service:8761/eureka/
             - name: CONFIG_URL
               value: http://config-service:8888
+            - name: SPRING_APPLICATION_JSON
+              value: '{"eureka":{"instance":{"prefer-ip-address":true}}}'
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
