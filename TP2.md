@@ -290,6 +290,10 @@ kubectl get pvc
 ```
 Aucun événement d'échec resté actif (`kubectl get events --sort-by=.metadata.creationTimestamp` ne montre que les `CrashLoopBackOff` déjà résolus des deux bugs ci-dessus et en phase 6).
 
+![Les 9 Pods Running dans le Dashboard](screens/web/podsReady.jpg)
+![Les 9 Services ClusterIP dans le Dashboard](screens/web/servicesList.jpg)
+![Les 3 PVC Bound dans le Dashboard](screens/web/pvcBound.jpg)
+
 **Test des 3 routes API via la Gateway** (`kubectl port-forward svc/gateway-service 19000:9000`, en attendant l'Ingress de la phase 10) :
 ```bash
 curl -X POST http://localhost:19000/api/v1/produits -d '{"nom":"Clavier K8s",...}'
@@ -300,3 +304,55 @@ curl -X POST http://localhost:19000/api/v1/paiements -d '{"commandeId":1,"modePa
 # {"id":1,"commandeId":1,"montant":79.8,"statut":"ACCEPTE",...}   -> Feign paiement -> commande, OK
 ```
 Les appels OpenFeign du TD1 fonctionnent donc à l'identique sur Kubernetes, une fois ce problème de résolution réglé.
+
+## Phase 10 - Exposition avec NodePort et Ingress
+
+**Test temporaire en NodePort** :
+```bash
+kubectl patch svc gateway-service -p '{"spec":{"type":"NodePort"}}'
+kubectl get svc gateway-service
+# gateway-service   NodePort   ...   9000:30642/TCP
+minikube ip
+# 192.168.49.2
+curl http://192.168.49.2:30642/api/v1/produits
+# 200 OK
+```
+Remis en `ClusterIP` ensuite (le `port-forward` utilisé en phase 9 est l'autre option temporaire proposée par l'énoncé, déjà testée).
+
+**Ingress** :
+```bash
+minikube addons enable ingress
+kubectl apply -f k8s/gateway-service/ingress.yaml
+kubectl get ingress
+# gateway-ingress   nginx   gateway.local   192.168.49.2   80
+```
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gateway-ingress
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: gateway.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway-service
+                port:
+                  number: 9000
+```
+- **Résolution du nom local** : plutôt que d'éditer `/etc/hosts` (`192.168.49.2 gateway.local`), les tests ont été faits avec l'en-tête `Host` directement (`curl -H "Host: gateway.local" http://192.168.49.2/...`), strictement équivalent côté Nginx Ingress Controller, sans modifier la configuration système.
+- **Test des 3 routes via l'Ingress** :
+```bash
+curl -H "Host: gateway.local" http://192.168.49.2/api/v1/produits    # 200, le produit créé en phase 9
+curl -H "Host: gateway.local" http://192.168.49.2/api/v1/commandes   # 200
+curl -H "Host: gateway.local" http://192.168.49.2/api/v1/paiements   # 200
+```
+
+**Questions de l'énoncé :**
+- **Intérêt d'un Ingress face à plusieurs NodePort** : un `NodePort` ouvre un port dédié par Service sur **chaque** nœud du cluster (ports au-delà de 30000, peu lisibles, à retenir un par un) — praticable pour un seul service de test, ingérable dès qu'il y en a plusieurs. Un **Ingress** centralise le routage HTTP(S) **entrant** derrière une seule adresse et un seul port (80/443), en répartissant selon le nom d'hôte ou le chemin — un seul point d'entrée à exposer/sécuriser (TLS, certificats) au lieu d'un port par service, et le routage reste déclaratif (changer une règle ne touche à aucun Service).
+- **Ingress vs API Gateway** : l'Ingress agit à la **frontière du cluster** : routage HTTP générique basé sur l'hôte/le chemin vers un Service Kubernetes, sans rien connaître du métier ni des instances applicatives individuelles. **Spring Cloud Gateway** (ici, le Pod `gateway-service` lui-même) est une passerelle **applicative**, qui route en connaissant les instances via Eureka (`lb://`), gère l'équilibrage de charge entre réplicas, et pourrait filtrer/transformer les requêtes au niveau métier. Dans cette architecture les deux coexistent et se complètent : l'Ingress fait rentrer le trafic externe dans le cluster jusqu'au Service `gateway-service` ; une fois à l'intérieur, c'est Spring Cloud Gateway qui route vers le bon microservice métier.
