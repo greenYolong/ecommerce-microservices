@@ -2,41 +2,41 @@
 
 ## Partie 1 - Questions de compréhension
 
-1. Définir l’architecture microservices.
+C'est quoi l'architecture microservices ?
 
 C'est construire un projet en le découpant en plusieurs services indépendant. Un service = une part métier. 
 
-2. Citer trois avantages des microservices.
+Quels avantages ça apporte par rapport à un gros bloc unique ?
 
 Déploiement indépendant, maintenable facilement et scalable.
 
-3. Quelle différence existe-t-il entre microservices et architecture monolithique ?
+Microservices vs monolithe, c'est quoi la vraie différence ?
 
 Bah la structure du projet ?
 
-4. Pourquoi la conteneurisation est-elle importante pour les microservices ?
+En quoi la conteneurisation aide les microservices ?
 
 Pcq pour chaque service on peut l'exécuter tout seul dans son conteneur. 
 
-5. Quels sont les avantages des conteneurs par rapport aux machines virtuelles ?
+Conteneurs ou VM, pourquoi préférer les premiers ?
 
 Déploiement et scalable plus simple, léger, démarre plus vite.
 
 ## Partie 2 - Docker
 
-1. Expliquer le rôle de Docker dans une architecture microservices.
+Quel rôle joue Docker dans une archi microservices ?
 
 Propose 1 conteneur pour chaque service.
 
-2. Que contient un conteneur ?
+Un conteneur, ça contient quoi concrètement ?
 
 Chaque conteneur contient un service, donc son code et tous ses fichiers de config -> tout pour que le service (app) puisse se lancer sans soucis indépendemment des autres.
 
-3. Quelle est la différence entre une image Docker et un conteneur Docker ?
+Image Docker vs conteneur Docker, où est la nuance ?
 
 Image = template, permet de créer des conteneurs | conteneur = instance (en train de run)
 
-4. Donner les avantages de Docker en matière de portabilité, de reproductibilité et de déploiement.
+Qu'apporte Docker niveau portabilité, reproductibilité et déploiement ?
 
 Une app marche pareil partout si elle est dans un conteneur.\
 Donc on peut avoir de même comportement partout pour tout le monde.\
@@ -44,25 +44,25 @@ Image = facile et rapide à lancer et scalable.
 
 ## Partie 3 - Docker Compose
 
-1. Pourquoi utiliser Docker Compose ?
+Pourquoi passer par Docker Compose ?
 
 Pour gérer plein de conteneur d'un coup depuis le même endroit.
 
-2. Donner un exemple d’application nécessitant plusieurs conteneurs.
+Un exemple perso d'appli qui a besoin de plusieurs conteneurs ?
 
 Jsp frr y'en a plein, moi j'ai utilisé compose dans WorkAdventure avec un conteneur pour le back, le front, la db et probablement d'autres.
 
-3. Que permet de simuler Docker Compose ?
+Compose, ça permet de simuler quoi exactement ?
 
 On simule des config de test pour savoir si on peut déployer, on peut démarrer des services dans l'ordre qu'on veut, on peut les faire communiquer entre eux 
 
 ## Partie 4 - Kubernetes
 
-1. Pourquoi Docker seul ne suffit-il pas toujours en production ?
+Pourquoi Docker tout seul, ça suffit pas toujours en prod ?
 
 Pcq docker s'occupe des conteneurs de leur côté, il est pas taillé pour gérer une app entière. 
 
-2. Définir : Pod, Deployment, Service, PersistentVolumeClaim (PVC), Secret et ConfigMap.
+Pod, Deployment, Service, PVC, Secret, ConfigMap : c'est quoi chacun ?
 
 Pod = contient des conteneurs sur un même réseau/stockage.\
 Deployment = gère les pods.\
@@ -71,7 +71,7 @@ PVC = stocke les données d'un pod.\
 Secret = stocke les info sensibles et les propose aux pods.\
 ConfigMap = stocke les fichiers de config.
 
-3. Expliquer : rolling update, auto-scaling et haute disponibilité.
+Rolling update, auto-scaling, haute dispo : ça veut dire quoi ?
 
 rolling update = mets les pod à jour sans stopper l'application, pod par pod.\
 auto scalling = gère nombre de pod selon la charge pour opti les ressources du serveur.\
@@ -79,144 +79,52 @@ haute dispo = permet de garder les services en marche même si d'autres sont en 
 
 ## Partie 5 - Questions avancées
 
-1. Différence Docker vs Kubernetes
+Docker face à Kubernetes, qui fait quoi
 
-Docker
-- Type : Plateforme de conteneurisation.
-- Rôle principal : Créer, exécuter et gérer des conteneurs individuels.
-- Fonctionnement :
-  - Docker s’occupe d’empaqueter l’application et ses dépendances dans un conteneur.
-  - Idéal pour le développement et le déploiement d’un ou plusieurs conteneurs sur une seule machine.
-- Limite : Ne gère pas la coordination, la mise à l’échelle ou la haute disponibilité de plusieurs conteneurs sur plusieurs machines.
+Docker, c'est la plateforme de conteneurisation : il crée, exécute et gère des conteneurs individuels. Il empaquette l'appli et ses dépendances dedans, ce qui est nickel pour développer et faire tourner un ou plusieurs conteneurs sur une seule machine. Par contre il ne gère pas tout seul la coordination entre plusieurs conteneurs sur plusieurs machines, ni la mise à l'échelle ou la haute dispo à ce niveau-là.
 
-Kubernetes
-- Type : Orchestrateur de conteneurs.
-- Rôle principal : Gérer des applications multi-conteneurs à grande échelle sur un cluster de machines.
-- Fonctionnalités :
-  - Déploiement automatique des conteneurs.
-  - Mise à l’échelle (auto-scaling) et équilibrage de charge.
-  - Haute disponibilité et tolérance aux pannes.
-  - Gestion des secrets, configurations, stockage persistant.
+Kubernetes est au-dessus : c'est l'orchestrateur, il gère des applis multi-conteneurs à grande échelle sur tout un cluster. Il s'occupe du déploiement automatique, de l'auto-scaling, de l'équilibrage de charge, de la haute dispo/tolérance aux pannes, et de la gestion des secrets/config/stockage persistant. En gros : Docker fait le conteneur, Kubernetes fait tourner des centaines de conteneurs ensemble sans qu'on ait à s'en occuper à la main.
 
-2. Monolithe modulaire vs micro-services ?
-Monolithe modulaire
-- Définition : Une application construite comme un seul bloc, mais organisée en modules internes.
-- Caractéristiques :
-  - Les modules (ex : authentification, commandes, facturation) sont dans la même application.
-  - Partage le même processus et la même base de code.
-  - Déploiement : une seule unité.
-- Avantages :
-  - Plus simple à développer et tester au départ.
-  - Pas besoin d’infrastructure complexe.
-- Limites :
-  - Scalabilité limitée (on ne peut pas scaler un module seul).
-  - Mise à jour d’un module = redéploiement de toute l’application.
-  - Moins résilient : une erreur dans un module peut affecter toute l’application.
+Monolithe modulaire vs microservices, lequel choisir ?
 
-Micro-services
-- Définition : Une application découpée en plusieurs services indépendants, chacun correspondant à une fonctionnalité métier.
-- Caractéristiques :
-  - Chaque service est autonome, avec sa propre base de données si nécessaire.
-  - Communique avec les autres via API ou messages.
-  - Déploiement indépendant des services.
-- Avantages :
-  - Scalabilité fine (scaler uniquement les services qui en ont besoin).
-  - Mise à jour sans impacter les autres services.
-  - Plus résilient : la panne d’un service n’arrête pas l’application entière.
-- Limites :
-  - Complexité de gestion (réseau, orchestration, monitoring).
-  - Besoin d’outils pour orchestrer et superviser (ex : Kubernetes, Docker Compose).
+Le monolithe modulaire reste une seule application, juste organisée en modules internes (authentification, commandes, facturation...), mais qui partagent le même processus et la même base de code, et se déploient comme une seule unité. Avantage : plus simple à développer et tester au départ, pas besoin d'infra compliquée. Limite : on ne peut pas scaler un module tout seul, une mise à jour oblige à redéployer toute l'appli, et une erreur dans un module peut faire tomber le reste.
 
-3. Problèmes des micro-services (latence, complexité...) ?
-Les micro-services apportent beaucoup d’avantages, mais ils
-introduisent aussi certains problèmes et défis, notamment liés à la distribution et à
-la complexité. Voici les principaux :
+Les microservices découpent l'appli en services indépendants, chacun pour une fonctionnalité métier, autonome (sa propre base si besoin), qui communiquent par API ou messages et se déploient séparément. Ça permet de scaler finement (juste le service qui en a besoin), de mettre à jour un service sans toucher aux autres, et d'être plus résilient puisqu'une panne reste localisée. Le prix à payer : plus de complexité à gérer (réseau, orchestration, monitoring) et besoin d'outils dédiés type Kubernetes ou Docker Compose.
 
-Latence et performances
-- La communication entre micro-services se fait souvent via des API réseau ou des messages.
-- Chaque appel réseau ajoute du temps de latence, surtout si les services sont nombreux ou distribués sur plusieurs serveurs.
-- Les performances peuvent être affectées par des réseaux lents ou instables.
+Quels sont les pièges des microservices (latence, complexité...) ?
 
-Complexité accrue
-- L’application est composée de nombreux services indépendants, ce qui complexifie le développement, le déploiement et la supervision.
-- Nécessité d’orchestration (ex : Kubernetes) pour gérer les services, la mise à l’échelle et la tolérance aux pannes.
-- Déboguer des erreurs devient plus difficile car elles peuvent traverser plusieurs services.
+Les microservices apportent beaucoup, mais ça vient avec son lot de problèmes, surtout liés à la distribution :
 
-Cohérence des données
-- Chaque service peut avoir sa propre base de données.
-- Garantir la cohérence et l’intégrité des données entre services est plus compliqué.
-- Les transactions distribuées sont difficiles à gérer.
+- Latence et perf : la communication entre services passe souvent par le réseau (API, messages), donc chaque appel ajoute un peu de latence, surtout avec beaucoup de services ou un réseau instable.
+- Complexité : plus de services indépendants = développement, déploiement et supervision plus compliqués, et il faut une orchestration (Kubernetes...) pour gérer tout ça. Déboguer devient plus dur aussi, une erreur peut traverser plusieurs services avant d'être visible.
+- Cohérence des données : chaque service a potentiellement sa propre base, donc garantir la cohérence entre elles est plus difficile, et les transactions distribuées sont galère à gérer proprement.
+- Versions et compatibilité : les services évoluent chacun de leur côté, donc il faut gérer les versions d'API et les dépendances entre eux pour ne pas casser quelque chose ailleurs.
+- Supervision : chaque service produit ses propres logs et métriques, il faut des outils pour tout centraliser, suivre la santé de chacun et repérer les anomalies.
+- Coût : plus de services veut dire plus d'infra (serveurs, conteneurs, orchestration) donc plus de maintenance.
 
-Gestion des versions et compatibilité
-- Les services évoluent indépendamment, ce qui peut créer des problèmes de compatibilité entre versions.
-- Il faut gérer les versions d’API et les dépendances entre services.
+C'est quoi l'observabilité (logs, metrics, tracing) ?
 
-Surveillance et logging
-- Chaque service produit ses propres logs et métriques.
-- Il faut des outils spécialisés pour centraliser les logs, monitorer la santé des services et détecter les anomalies.
+L'observabilité, c'est la capacité à comprendre ce qui se passe à l'intérieur d'une application rien qu'en regardant ce qu'elle produit : logs, métriques, traces. Ça compte particulièrement en microservices, où plein de services interagissent entre eux.
 
-Coût opérationnel
-- Plus de services = plus d’infrastructures (serveurs, conteneurs, orchestration).
-- Maintenance et mise à jour plus complexes.
+- Logs : des fichiers/flux qui enregistrent les événements et actions de l'appli ("Utilisateur connecté", "Erreur base de données", "Commande créée"...), utiles pour déboguer et suivre le comportement d'un service.
+- Metrics : des mesures chiffrées sur le fonctionnement (temps de réponse des API, taux de requêtes, CPU/mémoire...), pour surveiller la santé et la perf, et détecter les anomalies ou pics de charge.
+- Tracing : le suivi d'une requête à travers plusieurs services (front-end -> API -> base -> cache, par exemple), pour repérer où ça bloque et comprendre les dépendances entre services, avec le temps pris à chaque étape.
 
-4. Observabilité (logs, metrics, tracing) ?
-L’observabilité est la capacité à comprendre le comportement interne d’une
-application en examinant ce qu’elle produit : logs, métriques et traces. C’est
-particulièrement important pour les architectures micro-services, où de nombreux services
-interagissent.
+CI/CD appliqué aux microservices
 
-Logs
-- Définition : Fichiers ou flux qui enregistrent les événements et actions de l’application.
-- Rôle :
-  - Déboguer les erreurs.
-  - Suivre le comportement d’un service.
-- Exemple : “Utilisateur connecté”, “Erreur base de données”, “Commande créée”.
+L'intégration continue (CI) et le déploiement continu (CD) sont presque indispensables en microservices, vu que ces architectures ont plein de services indépendants qui évoluent vite chacun de leur côté.
 
-Metrics (métriques)
-- Définition : Mesures quantitatives sur le fonctionnement de l’application.
-- Rôle :
-  - Surveiller la santé et la performance des services.
-  - Détecter les anomalies ou pics de charge.
-- Exemple : Temps de réponse des API, taux de requêtes, utilisation CPU/mémoire.
+La CI, c'est le processus automatisé qui intègre régulièrement le code dans le dépôt principal : à chaque commit, on lance les tests unitaires et d'intégration sur le service concerné, ce qui permet de détecter vite les erreurs et les conflits entre services.
 
-Tracing (traces distribuées)
-- Définition : Suivi des requêtes à travers plusieurs services.
-- Rôle :
-  - Identifier où se produisent les goulots d’étranglement.
-  - Comprendre les dépendances entre services.
-- Exemple : Une requête utilisateur traverse le service front-end -> API -> base
-de données -> cache. Le tracing montre chaque étape avec le temps pris.
+La CD prépare et déploie ensuite les services dans les différents environnements (test, préprod, prod), service par service : une nouvelle version du service paiement peut être déployée en prod sans toucher au service catalogue, par exemple.
 
-5. CI/CD et micros-services
-L’intégration continue (CI) et le déploiement continu (CD) sont essentiels
-pour les micro-services, car ces architectures comportent de nombreux services
-indépendants qui évoluent rapidement.
-
-CI (Intégration Continue)
-- Définition : Processus automatisé qui intègre régulièrement le code des développeurs dans le dépôt principal.
-- Rôle avec micro-services :
-  - Tester automatiquement chaque service à chaque modification.
-  - Détecter rapidement les erreurs et conflits entre services.
-- Exemple : À chaque commit, exécuter des tests unitaires et d’intégration sur le service concerné.
-
-CD (Déploiement Continu / Continuous Delivery)
-- Définition : Processus automatisé qui prépare et déploie les services dans différents environnements (test, préproduction, production).
-- Rôle avec micro-services :
-  - Déployer chaque service indépendamment.
-  - Permettre des mises à jour rapides sans interrompre les autres services.
-- Exemple : Une nouvelle version du service paiement est automatiquement déployée en production sans affecter le service catalogue.
-
-Avantages pour les micro-services
-- Déploiement rapide et fréquent : chaque service peut évoluer indépendamment.
-- Réduction des erreurs humaines grâce à l’automatisation.
-- Meilleure qualité de code : tests et validation automatiques pour chaque service.
-- Scalabilité de l’équipe : plusieurs équipes peuvent travailler sur différents services en parallèle.
+Pour les microservices, ça donne un déploiement plus rapide et plus fréquent (chaque service avance à son rythme), moins d'erreurs humaines grâce à l'automatisation, une meilleure qualité de code via les tests/validations automatiques, et plusieurs équipes qui peuvent avancer en parallèle sur des services différents.
 
 # Partie pratique
 
 ## Partie 7 - Analyse de l'architecture initiale
 
-1. Identifier les modules fonctionnels Catalogue, Commande et Paiement ainsi que les composants Eureka, Config Server et Gateway.
+Repérer les modules métier (Catalogue, Commande, Paiement) et les briques techniques (Eureka, Config Server, Gateway) dans le code existant.
 
 Le projet `univ` est un seul projet Maven (un seul `pom.xml`, un seul `src/`) qui contient 6 applications Spring Boot. Chaque appli a sa classe `main` dans `com.ecommerce.launchers` et son profil Spring (`application-<profil>.properties`).
 
@@ -232,7 +140,7 @@ Composants techniques :
 - Config Server : `ConfigApplication` (`@EnableConfigServer`), profils `config,native`, port 8888. Sert les fichiers de `configurations/` (`catalogue-service.properties`, `commande-service.properties`...).
 - Gateway : `GatewayApplication`, profil `gateway`, port 9000. Spring Cloud Gateway **MVC** (servlet), les routes sont dans `application-gateway.properties` : `/api/v1/produits/**` -> `lb://catalogue-service`, `/api/v1/commandes/**` -> `lb://commande-service`, `/api/v1/paiements/**` -> `lb://paiement-service`.
 
-2. Repérer les dépendances partagées, les classes principales, les accès aux données et les appels entre composants.
+Lister les dépendances communes, les classes principales, l'accès aux données et qui appelle qui.
 
 Classes principales (`com.ecommerce.launchers`) :
 
@@ -275,7 +183,7 @@ Problèmes repérés en passant (à corriger pendant la migration) :
 - `ProduitService.getProduitById` fait un `orElseThrow()` sans exception métier -> erreur 500 au lieu de 404.
 - Le README parle de `docker compose up -d` mais il n'y a pas de `docker-compose.yml` dans le dépôt.
 
-3. Expliquer les limites d'un module Maven partagé en matière de dépendances, de compilation et de déploiement indépendant.
+Qu'est-ce qui coince avec un seul module Maven partagé, côté dépendances, compilation et déploiement indépendant ?
 
 Dépendances
 - Chaque service embarque les dépendances de tous les autres : le Catalogue a Eureka Server, Config Server, Gateway, Feign... alors qu'il n'en a pas besoin.
@@ -294,7 +202,7 @@ Déploiement indépendant
 - On ne peut pas construire une image Docker petite et spécifique par service, ni scaler/mettre à jour un service sans toucher aux autres.
 - La base partagée couple aussi les services au niveau des données (un changement de schéma peut casser un autre service).
 
-4. Produire un schéma de l'architecture initiale et un schéma de l'architecture microservices cible.
+Schématiser l'architecture de départ, puis celle qu'on vise en microservices.
 
 Architecture initiale : 1 projet Maven -> 1 JAR -> 6 processus lancés avec des profils différents, 1 base partagée.
 
@@ -364,7 +272,7 @@ flowchart TB
 
 Chaque boîte de la cible = un dossier, un `pom.xml`, une classe `main`, un `Dockerfile` et un conteneur dans `docker-compose.yml` (réseau Docker interne, noms DNS `discovery-service:8761`, `config-service:8888`...).
 
-5. Comparer les deux organisations selon le couplage, la maintenance, la scalabilité et le déploiement.
+Comparer les deux approches sur le couplage, la maintenance, la scalabilité et le déploiement.
 
 | Critère | Initiale (module Maven partagé) | Cible (microservices indépendants) |
 |---|---|---|
@@ -598,13 +506,13 @@ Garder `image:` en plus de `build:` permet à Compose de taguer l'image construi
 
 **État à la fin de cette partie : l'environnement est arrêté.** `docker compose up -d` dans `ecommerce-microservices/` le relance.
 
-## Partie 19 - Livrables et évaluation
+## Partie 19 - Bilan et livrables
 
-### Code, Dockerfile, docker-compose.yml
+### Le code, les Dockerfile et le docker-compose.yml
 
 Tout est dans `ecommerce-microservices/` : les 6 applications Spring Boot (chacune avec son `pom.xml`, son code, sa configuration locale et son `Dockerfile`), le `pom.xml` parent, et `docker-compose.yml` à la racine.
 
-### Rapport : démarche, séparation des données, problèmes et solutions
+### La démarche, la séparation des données, et ce qui a posé problème
 
 **Démarche de migration.** Le projet `univ` (un seul `pom.xml`, 6 classes `main`, un seul JAR) a été scindé en 6 modules Maven indépendants (partie 8), en reprenant le code existant sans le réécrire - seuls les packages ont été renommés. La configuration a été centralisée sur un Config Server (partie 9), la découverte de services confiée à Eureka, et la Gateway mise en place comme point d'entrée unique routant par nom logique plutôt que par IP/port fixe.
 
@@ -616,7 +524,7 @@ Tout est dans `ecommerce-microservices/` : les 6 applications Spring Boot (chacu
 - Course au démarrage en environnement conteneurisé : `config-service` pas encore prêt quand les autres tentaient de le joindre, échec silencieux (`optional:`). Contourné d'abord avec des réessais applicatifs (`spring-retry`, partie 15), puis corrigé pour de bon avec des healthchecks Docker Compose et `depends_on: condition: service_healthy` (partie 17).
 - Caches locaux (Gateway et Feign) décorrélés du registre Eureka central : une instance tombée en panne peut encore recevoir du trafic pendant plusieurs dizaines de secondes après sa désinscription (partie 17) - limite assumée du design, pas un bug.
 
-### Démonstration : redéploiement indépendant d'un microservice
+### La démo : redéployer un seul microservice sans toucher aux autres
 
 Avec les 9 conteneurs démarrés et sains, seul `catalogue-service` a été modifié (version de l'API Swagger : 1.0 -> 1.1), recompilé et redéployé seul :
 ```bash
@@ -624,6 +532,6 @@ docker compose up -d --build catalogue-service
 ```
 Résultat vérifié par les ID de conteneur et leur ancienneté : `catalogue-service` a reçu un nouvel ID et un nouvel âge (quelques secondes), tandis que les **8 autres conteneurs** (`discovery-service`, `config-service`, `gateway-service`, `commande-service`, `paiement-service`, les 3 bases) ont gardé exactement le même ID et la même ancienneté - aucun n'a redémarré. Le changement de version est visible (`/v3/api-docs` renvoie `1.1`), et la chaîne complète (produits, commandes, Eureka) continue de fonctionner sans interruption pendant et après l'opération. C'est la preuve concrète de l'indépendance de déploiement recherchée depuis la partie 8.
 
-### Résultat attendu 
+### Ce qu'on obtient au final
 
 Une application e-commerce répartie en 6 microservices autonomes, avec découverte de services (Eureka), configuration centralisée (Config Server), Gateway, communication interservices (OpenFeign), bases de données dédiées (PostgreSQL × 3, rôles restreints, volumes) et orchestration locale par Docker Compose (healthchecks, build local, arrêt propre) - obtenu et vérifié de bout en bout dans les parties 7 à 18.
